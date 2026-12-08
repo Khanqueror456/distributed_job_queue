@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "dev" : "npx tsx watch src/api/server.ts"
+    "dev" : "npx tsx watch src/api/server.ts",
+    "db:migrate" : "prisma migrate dev && prisma generate"
   },
   "keywords": [],
   "author": "",
