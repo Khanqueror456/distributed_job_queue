@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { z } from "zod";
 
 const schema = z.object({
-    PORT : z.int().default(3000),
+    PORT : z.coerce.number().default(3000),
     DATABASE_URL : z.string().default("postgresql://postgres:postgres@localhost:5432/jobqueue?schema=public"),
     KAFKA_BROKERS : z.string().default("localhost:9092")
 });
