@@ -29,7 +29,7 @@ export const getJobController = async (req: Request, res: Response) => {
 
     try {
 
-        console.log(req.params.id);
+        // console.log(req.params.id);
         const id = req.params.id as string;
         const parsedId = getJobSchema.safeParse({id});
         if (!parsedId.success) {
@@ -38,7 +38,7 @@ export const getJobController = async (req: Request, res: Response) => {
         }
 
         const job = await getJob(parsedId.data.id);
-        console.log(job);
+        // console.log(job);
         if (!job) {
             res.status(404).json({ error : 'Job not found' });
             return;

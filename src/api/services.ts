@@ -1,5 +1,6 @@
 import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../db/prisma";
+import { publishJob } from "../kafka/producer";
 
 export const createJob = async (type: string, payload: Record<string, unknown>) => {
 
@@ -12,6 +13,7 @@ export const createJob = async (type: string, payload: Record<string, unknown>) 
             }
         });
 
+        await publishJob(newJob.id, newJob.type);
         return newJob;
 
     } catch (error) {
