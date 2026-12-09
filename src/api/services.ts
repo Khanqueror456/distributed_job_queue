@@ -21,16 +21,6 @@ export const createJob = async (type: string, payload: Record<string, unknown>) 
 }
 
 
-export const getJob = async (id : string) => {
-
-    try {
-        const job = await prisma.job.findFirst({ where: { id } });
-
-        if (!job)
-            throw new Error("Job not Found");
-
-        return job;
-    } catch (error) {
-        console.log(error);
-    }
-}
+export const getJob = async (id: string) => {
+  return prisma.job.findUnique({ where: { id } });
+};

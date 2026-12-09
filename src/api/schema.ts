@@ -6,5 +6,5 @@ export const createJobSchema = z.object({
 });
 
 export const getJobSchema = z.object({
-    id : z.string().uuid()
+    id : z.string().trim().pipe(z.uuid())
 })
