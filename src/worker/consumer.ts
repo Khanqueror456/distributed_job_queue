@@ -1,6 +1,6 @@
 import { kafka } from "../kafka/client";
 import { TOPICS } from "../kafka/topics";
-import { prisma } from "../db/prisma";
+import { processJob } from "./processor";
 
 const consumer = kafka.consumer({ groupId: 'job-workers' });
 
@@ -21,14 +21,7 @@ async function startWorker(): Promise<void> {
 
             // TODO (Challenge 1B) : Simulate work and update job status to COMPLETED in Postgres
             await new Promise((r) => setTimeout(r, 500))
-            try {
-                await prisma.job.updateMany({
-                    where: { id: jobId, status : 'PENDING' },
-                    data: { status: 'COMPLETED' }
-                });
-            } catch (error) {
-                console.error('PRISMA ERROR MESSAGE:', error instanceof Error ? error.message : error);
-            }
+            await processJob(jobId);
         },
     });
 }
