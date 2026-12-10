@@ -22,8 +22,8 @@ async function startWorker(): Promise<void> {
             // TODO (Challenge 1B) : Simulate work and update job status to COMPLETED in Postgres
             await new Promise((r) => setTimeout(r, 500))
             try {
-                await prisma.job.update({
-                    where: { id: jobId },
+                await prisma.job.updateMany({
+                    where: { id: jobId, status : 'PENDING' },
                     data: { status: 'COMPLETED' }
                 });
             } catch (error) {
