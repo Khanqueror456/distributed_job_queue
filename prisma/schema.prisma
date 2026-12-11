@@ -25,6 +25,7 @@ model Job {
     lastError      String?   @map("last_error")
     createdAt      DateTime  @default(now()) @map("created_at")
     updatedAt      DateTime  @updatedAt @map("updated_at")
+    events JobEvent[]
 
     @@map("jobs")
 }
@@ -36,4 +37,9 @@ model JobEvent {
     toStatus   JobStatus  @map("to_status")
     metadata   Json?
     createdAt  DateTime   @default(now()) @map("created_at")
+
+    job Job @relation(fields: [jobId], references: [id], onDelete: Cascade )
+
+    @@index([jobId, createdAt])
+    @@map("job_events")
 }
