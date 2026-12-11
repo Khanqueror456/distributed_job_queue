@@ -1,29 +1,85 @@
-import { prisma } from "../db/prisma";
-import { Prisma } from "../../generated/prisma/client";
+import { prisma } from '../db/prisma.js';
 
-export const processJob = async (jobId: string) => {
+export const processJob = async (jobId: string): Promise<void> => {
+  // 1. Transaction 1: Atomic Claim (PENDING -> PROCESSING)
+  const claimed = await prisma.$transaction(async (tx) => {
+    const result = await tx.job.updateMany({
+      where: { id: jobId, status: 'PENDING' },
+      data: { status: 'PROCESSING', attempts: { increment: 1 } },
+    });
 
-    try {
-        await prisma.$transaction(async (tx) => {
-
-            const job = await tx.job.findFirst({
-                where : { id : jobId }
-            });
-
-            const result = await tx.job.updateMany({
-                where : { id : jobId, status : 'PENDING' },
-                data : { status : 'COMPLETED' }
-            });
-
-            if (result.count === 0) {
-                return;
-            }
-
-            await tx.jobEvent.create({
-                data : { jobId : jobId, metadata : job?.payload as Prisma.InputJsonObject, fromStatus : job?.status, toStatus : 'COMPLETED' }
-            });
-        })
-    } catch (error) {
-        console.error('PRISMA ERROR MESSAGE:', error instanceof Error ? error.message : error);
+    if (result.count === 0) {
+      return false;
     }
-}
+
+    await tx.jobEvent.create({
+      data: {
+        jobId,
+        fromStatus: 'PENDING',
+        toStatus: 'PROCESSING',
+        metadata: { workerPid: process.pid },
+      },
+    });
+
+    return true;
+  });
+
+  if (!claimed) {
+    console.log(`[${jobId}] Already claimed or not PENDING, skipping`);
+    return;
+  }
+
+  // 2. Execute Work OUTSIDE any DB transaction
+  try {
+    const job = await prisma.job.findUnique({ where: { id: jobId } });
+    if (!job) {
+      throw new Error(`Job ${jobId} disappeared after claiming`);
+    }
+
+    await new Promise((r) => setTimeout(r, 500));
+
+    if (job.type === 'fail-test') {
+      throw new Error('Simulated handler failure');
+    }
+
+    // 3a. Transaction 2 (Success): PROCESSING -> COMPLETED
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.job.updateMany({
+        where: { id: jobId, status: 'PROCESSING' },
+        data: { status: 'COMPLETED' },
+      });
+
+      if (updated.count === 1) {
+        await tx.jobEvent.create({
+          data: {
+            jobId,
+            fromStatus: 'PROCESSING',
+            toStatus: 'COMPLETED',
+            metadata: { workerPid: process.pid },
+          },
+        });
+      }
+    });
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+
+    // 3b. Transaction 2 (Failure): PROCESSING -> FAILED
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.job.updateMany({
+        where: { id: jobId, status: 'PROCESSING' },
+        data: { status: 'FAILED', lastError: errorMessage },
+      });
+
+      if (updated.count === 1) {
+        await tx.jobEvent.create({
+          data: {
+            jobId,
+            fromStatus: 'PROCESSING',
+            toStatus: 'FAILED',
+            metadata: { workerPid: process.pid, error: errorMessage },
+          },
+        });
+      }
+    });
+  }
+};

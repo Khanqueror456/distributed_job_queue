@@ -5,7 +5,7 @@ import { publishJob } from "../kafka/producer";
 export const createJob = async (type: string, payload: Record<string, unknown>) => {
 
     try {
-        
+
         const newJob = await prisma.$transaction(async (tx) => {
 
             const job = await tx.job.create({
@@ -20,7 +20,7 @@ export const createJob = async (type: string, payload: Record<string, unknown>) 
                     jobId : job.id,
                     fromStatus : "PENDING",
                     toStatus : "PENDING",
-                    metadata : payload as Prisma.InputJsonObject
+                    metadata : { workerPid : process.pid }
                 }
             });
 
