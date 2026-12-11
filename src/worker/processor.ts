@@ -1,4 +1,5 @@
 import { prisma } from "../db/prisma";
+import { Prisma } from "../../generated/prisma/client";
 
 export const processJob = async (jobId: string) => {
 
@@ -19,7 +20,7 @@ export const processJob = async (jobId: string) => {
             }
 
             await tx.jobEvent.create({
-                data : { jobId : jobId, payload : job?.payload, fromStatus : job?.status, toStatus : 'COMPLETED' }
+                data : { jobId : jobId, metadata : job?.payload as Prisma.InputJsonObject, fromStatus : job?.status, toStatus : 'COMPLETED' }
             });
         })
     } catch (error) {
