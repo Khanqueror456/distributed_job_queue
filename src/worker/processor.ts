@@ -4,14 +4,22 @@ export const processJob = async (jobId: string) => {
 
     try {
         await prisma.$transaction(async (tx) => {
-            await tx.job.updateMany({
+
+            const job = await tx.job.findFirst({
+                where : { id : jobId }
+            });
+
+            const result = await tx.job.updateMany({
                 where : { id : jobId, status : 'PENDING' },
                 data : { status : 'COMPLETED' }
             });
 
-            await tx.jobEvent.updateMany({
-                where : { jobId, fromStatus : 'PENDING' },
-                data : { toStatus : 'COMPLETED' }
+            if (result.count === 0) {
+                return;
+            }
+
+            await tx.jobEvent.create({
+                data : { jobId : jobId, payload : job?.payload, fromStatus : job?.status, toStatus : 'COMPLETED' }
             });
         })
     } catch (error) {
