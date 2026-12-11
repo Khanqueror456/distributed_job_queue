@@ -1,3 +1,4 @@
+import { includes } from "zod";
 import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../db/prisma";
 import { publishJob } from "../kafka/producer";
@@ -38,5 +39,5 @@ export const createJob = async (type: string, payload: Record<string, unknown>) 
 
 
 export const getJob = async (id: string) => {
-  return prisma.job.findUnique({ where: { id } });
+  return prisma.job.findUnique({ where: { id },  include : {events : {orderBy : { createdAt : 'asc' }}}} );
 };
