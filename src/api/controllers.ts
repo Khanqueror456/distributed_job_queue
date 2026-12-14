@@ -11,10 +11,9 @@ export const createJobController = async (req: Request, res: Response) => {
         if (idempotencyKey)
             parsedIdempotencyKey = idempotencyKeySchema.safeParse({idempotencyKey});
 
-        // console.log("parsedIdempotencyKey", parsedIdempotencyKey);
 
         if (!parsedIdempotencyKey?.success) {
-            res.status(400).json({ error : "Invalid Idempotency-Key error", idempotencyKey});
+            res.status(400).json({ error : "Invalid Idempotency-Key error"});
             return;
         }
 
