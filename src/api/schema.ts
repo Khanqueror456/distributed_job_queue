@@ -8,3 +8,7 @@ export const createJobSchema = z.object({
 export const getJobSchema = z.object({
     id : z.string().trim().pipe(z.uuid())
 })
+
+export const idempotencyKeySchema = z.object({
+    idempotencyKey : z.string().trim().min(1).max(255).optional()
+})
