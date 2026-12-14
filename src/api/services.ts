@@ -12,7 +12,7 @@ export const createJob = async (type: string, payload: Record<string, unknown>, 
             const job = await prisma.job.findUnique({ where : { idempotencyKey }});
 
             if (job)
-                return job;
+                return {job, isDuplicate : true};
         }
 
         const newJob = await prisma.$transaction(async (tx) => {
@@ -38,7 +38,7 @@ export const createJob = async (type: string, payload: Record<string, unknown>, 
         });
 
         await publishJob(newJob.id, newJob.type);
-        return newJob;
+        return {job : newJob, isDuplicate : false};
 
     } catch (error) {
 

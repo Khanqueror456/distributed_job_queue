@@ -9,7 +9,14 @@ export const createJobController = async (req: Request, res: Response) => {
         let parsedIdempotencyKey;
 
         if (idempotencyKey)
-            parsedIdempotencyKey = idempotencyKeySchema.safeParse(idempotencyKey);
+            parsedIdempotencyKey = idempotencyKeySchema.safeParse({idempotencyKey});
+
+        // console.log("parsedIdempotencyKey", parsedIdempotencyKey);
+
+        if (!parsedIdempotencyKey?.success) {
+            res.status(400).json({ error : "Invalid Idempotency-Key error", idempotencyKey});
+            return;
+        }
 
         const parsedBody = createJobSchema.safeParse(req.body);
         if (!parsedBody.success) {
@@ -18,9 +25,9 @@ export const createJobController = async (req: Request, res: Response) => {
         }
 
         const { type, payload } = parsedBody.data;
-        const job = await createJob(type, payload, idempotencyKey);
+        const {job, isDuplicate} = await createJob(type, payload, idempotencyKey);
 
-        res.status(200).json({ job });
+        res.status(isDuplicate ? 200 : 202).json({ job });
 
     } catch (error) {
 
