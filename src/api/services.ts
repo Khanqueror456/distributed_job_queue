@@ -3,16 +3,25 @@ import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../db/prisma";
 import { publishJob } from "../kafka/producer";
 
-export const createJob = async (type: string, payload: Record<string, unknown>) => {
+export const createJob = async (type: string, payload: Record<string, unknown>, idempotencyKey? : string | undefined) => {
 
     try {
+
+        if (idempotencyKey) {
+
+            const job = await prisma.job.findUnique({ where : { idempotencyKey }});
+
+            if (job)
+                return job;
+        }
 
         const newJob = await prisma.$transaction(async (tx) => {
 
             const job = await tx.job.create({
                 data : {
                     type,
-                    payload : payload as Prisma.InputJsonObject
+                    payload : payload as Prisma.InputJsonObject,
+                    idempotencyKey
                 }
             });
 
@@ -32,7 +41,14 @@ export const createJob = async (type: string, payload: Record<string, unknown>) 
         return newJob;
 
     } catch (error) {
+
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+            const job = await prisma.job.findUnique({ where : { idempotencyKey }});
+            if (job)
+                return { job, isDuplicate : true}
+        }
         console.error(error);
+        throw error;
     }
 
 }

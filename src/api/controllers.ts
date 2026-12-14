@@ -1,10 +1,15 @@
 import { createJob } from "./services";
 import { getJob } from "./services";
 import { Request, Response } from "express";
-import { getJobSchema, createJobSchema } from "./schema";
+import { getJobSchema, createJobSchema, idempotencyKeySchema } from "./schema";
 export const createJobController = async (req: Request, res: Response) => {
 
     try {
+        let idempotencyKey = req.header('Idempotency-Key');
+        let parsedIdempotencyKey;
+
+        if (idempotencyKey)
+            parsedIdempotencyKey = idempotencyKeySchema.safeParse(idempotencyKey);
 
         const parsedBody = createJobSchema.safeParse(req.body);
         if (!parsedBody.success) {
@@ -13,7 +18,7 @@ export const createJobController = async (req: Request, res: Response) => {
         }
 
         const { type, payload } = parsedBody.data;
-        const job = await createJob(type, payload);
+        const job = await createJob(type, payload, idempotencyKey);
 
         res.status(200).json({ job });
 
