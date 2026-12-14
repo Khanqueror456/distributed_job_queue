@@ -9,6 +9,8 @@ async function startWorker(): Promise<void> {
     await consumer.subscribe({ topic: TOPICS.MAIN, fromBeginning: true });
 
     await consumer.run({
+        // Disable background timer commits-we control exact offset acknowledgement
+        autoCommit : false,
         eachMessage: async ({ topic, partition, message }) => {
             if (!message.value) return;
 
@@ -19,9 +21,15 @@ async function startWorker(): Promise<void> {
 
             console.log(`[${topic}:${partition}] Received job ${jobId} (${type})`);
 
-            // TODO (Challenge 1B) : Simulate work and update job status to COMPLETED in Postgres
-            await new Promise((r) => setTimeout(r, 500))
+            // Note : processJob handles business/handler error internally by makring FAILED
+            // If a transient DB outage throws out of processJob, we intentionally do NOT commit
+            // the offset so Kafka redelivers the message once Postgres recovers.
             await processJob(jobId);
+
+            // Kafka expects the NEXT offset to read (current offset + 1) as a BigInt string
+            const nextOffset = (BigInt(message.offset) + 1n).toString();
+            await consumer.commitOffsets([{ topic, partition, offset : nextOffset }]);
+            
         },
     });
 }
