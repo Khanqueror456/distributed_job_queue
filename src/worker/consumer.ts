@@ -21,7 +21,7 @@ async function startWorker(): Promise<void> {
 
             console.log(`[${topic}:${partition}] Received job ${jobId} (${type})`);
 
-            // Note : processJob handles business/handler error internally by makring FAILED
+            // Note : processJob handles business/handler error internally by marking FAILED
             // If a transient DB outage throws out of processJob, we intentionally do NOT commit
             // the offset so Kafka redelivers the message once Postgres recovers.
             await processJob(jobId);
