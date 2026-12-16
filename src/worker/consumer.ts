@@ -1,7 +1,9 @@
 import { kafka } from "../kafka/client";
 import { TOPICS } from "../kafka/topics";
 import { processJob } from "./processor";
+import { connectProducer } from "../kafka/producer";
 
+await connectProducer();
 const consumer = kafka.consumer({ groupId: 'job-workers' });
 
 async function startWorker(): Promise<void> {
