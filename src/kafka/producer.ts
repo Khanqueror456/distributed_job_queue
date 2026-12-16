@@ -24,3 +24,28 @@ export async function publishJob(jobId: string, type: string): Promise<void> {
     ],
   });
 }
+
+export async function publishRetryJob(params : {
+  topic : string;
+  jobId : string;
+  type : string;
+  attempt : number;
+  retryAt : number;
+  error : string;
+}) : Promise<void> {
+
+    await producer.send({
+      topic : params.topic,
+      messages : [
+        {
+          key : params.jobId,
+          value : JSON.stringify({ jobId : params.jobId, type : params.type }),
+          headers : {
+            attempt : String(params.attempt),
+            retryAt : String(params.retryAt),
+            error : params.error
+          }
+        }
+      ]
+    })
+}
