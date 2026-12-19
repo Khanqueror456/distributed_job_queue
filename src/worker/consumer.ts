@@ -2,6 +2,7 @@ import { kafka } from "../kafka/client";
 import { TOPICS } from "../kafka/topics";
 import { processJob } from "./processor";
 import { connectProducer } from "../kafka/producer";
+import { startRetryRelay } from "./retry-consumer";
 
 await connectProducer();
 const consumer = kafka.consumer({ groupId: 'job-workers' });
@@ -37,6 +38,11 @@ async function startWorker(): Promise<void> {
 }
 
 startWorker().catch((err) => {
+    console.error('Worker failed to start', err);
+    process.exit(1);
+});
+
+startRetryRelay().catch((err) => {
     console.error('Worker failed to start', err);
     process.exit(1);
 });
