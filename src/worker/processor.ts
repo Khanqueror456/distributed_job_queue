@@ -1,10 +1,12 @@
 import { prisma } from '../db/prisma.js';
+import { publishRetryJob } from '../kafka/producer.js';
+import { computeRetryPlan } from './backoff.js';
 
 export const processJob = async (jobId: string): Promise<void> => {
   // 1. Transaction 1: Atomic Claim (PENDING -> PROCESSING)
   const claimed = await prisma.$transaction(async (tx) => {
     const result = await tx.job.updateMany({
-      where: { id: jobId, status: 'PENDING' },
+      where: { id: jobId, status: { in: ['PENDING', 'RETRYING'] } },
       data: { status: 'PROCESSING', attempts: { increment: 1 } },
     });
 
@@ -12,10 +14,12 @@ export const processJob = async (jobId: string): Promise<void> => {
       return false;
     }
 
+    const job = await tx.job.findFirst({ where: { id: jobId } });
+
     await tx.jobEvent.create({
       data: {
         jobId,
-        fromStatus: 'PENDING',
+        fromStatus: job?.status,
         toStatus: 'PROCESSING',
         metadata: { workerPid: process.pid },
       },
@@ -63,23 +67,58 @@ export const processJob = async (jobId: string): Promise<void> => {
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
 
-    // 3b. Transaction 2 (Failure): PROCESSING -> FAILED
-    await prisma.$transaction(async (tx) => {
-      const updated = await tx.job.updateMany({
-        where: { id: jobId, status: 'PROCESSING' },
-        data: { status: 'FAILED', lastError: errorMessage },
+    const job = await prisma.job.findFirst({ where: { id: jobId } });
+
+    if (!job)
+      return;
+
+    if (job?.attempts < job?.maxAttempts) {
+
+      const { topic, retryAt, delayMs } = await computeRetryPlan(job.attempts);
+      await prisma.$transaction(async (tx) => {
+
+        const updated = await tx.job.updateMany({
+          where: { id: jobId, status: 'PROCESSING' },
+          data: { status: 'RETRYING' }
+        });
+
+        if (updated.count === 1) {
+
+          tx.jobEvent.create({
+            data: {
+              jobId,
+              fromStatus: 'PROCESSING',
+              toStatus: 'RETRYING',
+              metadata: { attempt: job.attempts, nextRetryAt: new Date(retryAt), error: errorMessage }
+            }
+          })
+        }
       });
 
-      if (updated.count === 1) {
-        await tx.jobEvent.create({
-          data: {
-            jobId,
-            fromStatus: 'PROCESSING',
-            toStatus: 'FAILED',
-            metadata: { workerPid: process.pid, error: errorMessage },
-          },
+      // Publish after DB transaction commit
+      await publishRetryJob({ topic, jobId, type : job.type, attempt : job.attempts, retryAt, error : errorMessage})
+    }
+
+    else if (job.attempts >= job.maxAttempts) {
+
+      // 3b. Transaction 2 (Failure): PROCESSING -> FAILED
+      await prisma.$transaction(async (tx) => {
+        const updated = await tx.job.updateMany({
+          where: { id: jobId, status: 'PROCESSING' },
+          data: { status: 'FAILED', lastError: errorMessage },
         });
-      }
-    });
+
+        if (updated.count === 1) {
+          await tx.jobEvent.create({
+            data: {
+              jobId,
+              fromStatus: 'PROCESSING',
+              toStatus: 'FAILED',
+              metadata: { workerPid: process.pid, error: errorMessage },
+            },
+          });
+        }
+      });
+    }
   }
 };

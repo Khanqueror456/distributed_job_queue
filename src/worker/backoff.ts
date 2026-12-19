@@ -3,7 +3,7 @@ import { RETRY_TOPICS } from "../kafka/topics";
 export async function computeRetryPlan(attempt : number) {
 
     let baseMs = 0;
-    let topic : String = "";
+    let topic : string = "";
     if (attempt === 1) {
         baseMs = 10_000;
         topic = RETRY_TOPICS[0];
