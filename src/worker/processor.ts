@@ -5,6 +5,8 @@ import { computeRetryPlan } from './backoff.js';
 export const processJob = async (jobId: string): Promise<void> => {
   // 1. Transaction 1: Atomic Claim (PENDING -> PROCESSING)
   const claimed = await prisma.$transaction(async (tx) => {
+
+    const job = await tx.job.findFirst({ where: { id: jobId } });
     const result = await tx.job.updateMany({
       where: { id: jobId, status: { in: ['PENDING', 'RETRYING'] } },
       data: { status: 'PROCESSING', attempts: { increment: 1 } },
@@ -14,7 +16,6 @@ export const processJob = async (jobId: string): Promise<void> => {
       return false;
     }
 
-    const job = await tx.job.findFirst({ where: { id: jobId } });
 
     await tx.jobEvent.create({
       data: {
@@ -46,6 +47,15 @@ export const processJob = async (jobId: string): Promise<void> => {
       throw new Error('Simulated handler failure');
     }
 
+    // Challenge 4C: Test Transient Failure → Auto-Recovery
+
+    if (job.type === 'flaky-test') {
+
+      if (job.attempts < 3) {
+        throw new Error("Simulated failure for retry");
+      }
+    }
+
     // 3a. Transaction 2 (Success): PROCESSING -> COMPLETED
     await prisma.$transaction(async (tx) => {
       const updated = await tx.job.updateMany({
@@ -74,6 +84,7 @@ export const processJob = async (jobId: string): Promise<void> => {
 
     if (job?.attempts < job?.maxAttempts) {
 
+      console.log("Retrying job with attempt -", job.attempts);
       const { topic, retryAt, delayMs } = await computeRetryPlan(job.attempts);
       await prisma.$transaction(async (tx) => {
 
@@ -96,7 +107,7 @@ export const processJob = async (jobId: string): Promise<void> => {
       });
 
       // Publish after DB transaction commit
-      await publishRetryJob({ topic, jobId, type : job.type, attempt : job.attempts, retryAt, error : errorMessage})
+      await publishRetryJob({ topic, jobId, type: job.type, attempt: job.attempts, retryAt, error: errorMessage })
     }
 
     else if (job.attempts >= job.maxAttempts) {
