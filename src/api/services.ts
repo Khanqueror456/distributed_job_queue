@@ -1,36 +1,35 @@
-import { includes } from "zod";
 import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../db/prisma";
 import { publishJob } from "../kafka/producer";
 
-export const createJob = async (type: string, payload: Record<string, unknown>, idempotencyKey? : string | undefined) => {
+export const createJob = async (type: string, payload: Record<string, unknown>, idempotencyKey?: string | undefined) => {
 
     try {
 
         if (idempotencyKey) {
 
-            const job = await prisma.job.findUnique({ where : { idempotencyKey }});
+            const job = await prisma.job.findUnique({ where: { idempotencyKey } });
 
             if (job)
-                return {job, isDuplicate : true};
+                return { job, isDuplicate: true };
         }
 
         const newJob = await prisma.$transaction(async (tx) => {
 
             const job = await tx.job.create({
-                data : {
+                data: {
                     type,
-                    payload : payload as Prisma.InputJsonObject,
+                    payload: payload as Prisma.InputJsonObject,
                     idempotencyKey
                 }
             });
 
             await tx.jobEvent.create({
-                data : {
-                    jobId : job.id,
-                    fromStatus : "PENDING",
-                    toStatus : "PENDING",
-                    metadata : { workerPid : process.pid }
+                data: {
+                    jobId: job.id,
+                    fromStatus: "PENDING",
+                    toStatus: "PENDING",
+                    metadata: { workerPid: process.pid }
                 }
             });
 
@@ -38,14 +37,14 @@ export const createJob = async (type: string, payload: Record<string, unknown>, 
         });
 
         await publishJob(newJob.id, newJob.type);
-        return {job : newJob, isDuplicate : false};
+        return { job: newJob, isDuplicate: false };
 
     } catch (error) {
 
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-            const job = await prisma.job.findUnique({ where : { idempotencyKey }});
+            const job = await prisma.job.findUnique({ where: { idempotencyKey } });
             if (job)
-                return { job, isDuplicate : true}
+                return { job, isDuplicate: true }
         }
         console.error(error);
         throw error;
@@ -55,33 +54,43 @@ export const createJob = async (type: string, payload: Record<string, unknown>, 
 
 
 export const getJob = async (id: string) => {
-  return prisma.job.findUnique({ where: { id },  include : {events : {orderBy : { createdAt : 'asc' }}}} );
+    return prisma.job.findUnique({ where: { id }, include: { events: { orderBy: { createdAt: 'asc' } } } });
 };
 
-export const retryJob = async (id : string) => {
+export const retryJob = async (id: string) => {
 
-    const updated = await prisma.job.updateMany({
-        where : {id, status : 'FAILED'},
-        data : {status : 'PROCESSING'}
-    });
+    const { outcome, job } = await prisma.$transaction(async (tx) => {
 
-    if (updated.count > 0) {
+        const updated = await tx.job.updateMany({
+            where: { id, status: 'FAILED' },
+            data: { status: 'PENDING', attempts: 0, lastError: null }
+        });
 
-        await prisma.jobEvent.create({
-            data : {
-                jobId : id,
-                fromStatus : 'FAILED',
-                toStatus : 'PROCESSING',
-                metadata : { reason : 'manual_dlq_replay' }
+        if (updated.count === 0) {
+
+            const existing = await tx.job.findUnique({ where: { id } });
+            return existing ? { outcome: 'NOT_FAILED' as const, job: existing } : { outcome: 'NOT_FOUND' as const, job: null };
+        }
+
+        await tx.jobEvent.create({
+            data: {
+                jobId: id,
+                fromStatus: 'FAILED',
+                toStatus: 'PENDING',
+                metadata: { reason: 'manual_dlq_replay' }
             }
         });
+
+        const job = await tx.job.findUniqueOrThrow({where : { id }});
+
+        return { outcome : 'REQUED', job : job };
+
+    })
+
+    if (outcome === 'REQUED') {
+
+        await publishJob(job.id, job.type);
     }
 
-    const job = await prisma.job.findUnique({
-        where : {
-            id : id
-        }
-    });
-
-    return job;
+    return { outcome, job };
 }

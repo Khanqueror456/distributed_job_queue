@@ -65,24 +65,32 @@ export const getJobController = async (req: Request, res: Response) => {
 
 export const retryJobController = async (req: Request, res: Response) => {
 
-    const id = req.params.id as string;
-    const parsedId = getJobSchema.safeParse(id);
+    try {
+        const id = req.params.id as string;
+        const parsedId = getJobSchema.safeParse({ id });
 
-    if (!parsedId.success) {
-        res.status(400).json({ error: 'Invalid job ID format' });
+        if (!parsedId.success) {
+            res.status(400).json({ error: 'Invalid job ID format' });
+            return;
+        }
+
+        const { outcome, job } = await retryJob(parsedId.data.id);
+
+        if (outcome === 'NOT_FOUND') {
+            res.status(404).json({ error: 'Job not found' });
+            return;
+        }
+
+        else if (outcome === 'NOT_FAILED') {
+            res.status(409).json({ error: `Job is ${job?.status}, only FAILED jobs can be replayed` });
+            return;
+        }
+
+        res.status(202).json({ job: job });
         return;
+    } catch (error) {
+        console.error("Failed to replay job", error);
+        res.status(500).json({ error : "Internal server error" });
     }
-
-    const job = await retryJob(parsedId.data.id);
-
-    if (!job) {
-        res.status(400).json({ error : 'Job not found'});
-        return;
-    }
-
-    publishJob(job?.id, job?.type);
-
-    res.status(202).json(job);
-    return;
 
 }
