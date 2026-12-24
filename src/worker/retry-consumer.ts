@@ -1,7 +1,6 @@
 import { kafka } from "../kafka/client.js";
 import { RETRY_TOPICS } from "../kafka/topics.js";
 import { connectProducer, publishJob } from "../kafka/producer.js";
-import { resolve } from "path";
 
 const retryConsumer = kafka.consumer({ groupId: 'job-retry-relays' });
 

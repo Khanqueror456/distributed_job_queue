@@ -49,3 +49,34 @@ export async function publishRetryJob(params : {
       ]
     })
 }
+
+
+export async function publishDqlJob(params : {
+  jobId : string;
+  type : string;
+  payload : unknown;
+  attempts : number;
+  error : string;
+}) : Promise<void> {
+
+  await producer.send({
+    topic : TOPICS.DLQ,
+    messages : [
+      {
+        key : params.jobId,
+        value : JSON.stringify({
+          jobId : params.jobId,
+          type : params.type,
+          payload : params.payload,
+          attempts : params.attempts,
+          error : params.error,
+          failedAt : new Date().toISOString(),
+        }),
+        headers : {
+          error : params.error,
+          attempts : String(params.attempts),
+        }
+      }
+    ]
+  })
+}

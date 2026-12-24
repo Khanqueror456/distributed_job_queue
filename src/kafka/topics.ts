@@ -4,7 +4,8 @@ export const TOPICS = {
     MAIN : 'jobs.main',
     RETRY_5S : 'jobs.retry.5s',
     RETRY_30S : 'jobs.retry.30s',
-    RETRY_5M : 'jobs.retry.5m'
+    RETRY_5M : 'jobs.retry.5m',
+    DLQ : 'jobs.dlq',
 } as const;
 
 export const RETRY_TOPICS = [
