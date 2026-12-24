@@ -1,5 +1,6 @@
 import { prisma } from '../db/prisma.js';
-import { publishRetryJob } from '../kafka/producer.js';
+import { publishDqlJob, publishRetryJob } from '../kafka/producer.js';
+import { TOPICS } from '../kafka/topics.js';
 import { computeRetryPlan } from './backoff.js';
 
 export const processJob = async (jobId: string): Promise<void> => {
@@ -125,10 +126,18 @@ export const processJob = async (jobId: string): Promise<void> => {
               jobId,
               fromStatus: 'PROCESSING',
               toStatus: 'FAILED',
-              metadata: { workerPid: process.pid, error: errorMessage },
+              metadata: { workerPid: process.pid, error: errorMessage, dlqTopic : TOPICS.DLQ },
             },
           });
         }
+      });
+
+      await publishDqlJob({
+        jobId, 
+        type : job.type,
+        payload : job.payload,
+        attempts : job.attempts,
+        error : errorMessage
       });
     }
   }
