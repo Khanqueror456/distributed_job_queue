@@ -1,7 +1,8 @@
-import { createJob } from "./services";
+import { createJob, retryJob } from "./services";
 import { getJob } from "./services";
 import { Request, Response } from "express";
 import { getJobSchema, createJobSchema, idempotencyKeySchema } from "./schema";
+import { publishJob } from "../kafka/producer";
 export const createJobController = async (req: Request, res: Response) => {
 
     try {
@@ -9,11 +10,11 @@ export const createJobController = async (req: Request, res: Response) => {
         let parsedIdempotencyKey;
 
         if (idempotencyKey)
-            parsedIdempotencyKey = idempotencyKeySchema.safeParse({idempotencyKey});
+            parsedIdempotencyKey = idempotencyKeySchema.safeParse({ idempotencyKey });
 
 
         if (!parsedIdempotencyKey?.success) {
-            res.status(400).json({ error : "Invalid Idempotency-Key error"});
+            res.status(400).json({ error: "Invalid Idempotency-Key error" });
             return;
         }
 
@@ -24,7 +25,7 @@ export const createJobController = async (req: Request, res: Response) => {
         }
 
         const { type, payload } = parsedBody.data;
-        const {job, isDuplicate} = await createJob(type, payload, idempotencyKey);
+        const { job, isDuplicate } = await createJob(type, payload, idempotencyKey);
 
         res.status(isDuplicate ? 200 : 202).json({ job });
 
@@ -42,22 +43,46 @@ export const getJobController = async (req: Request, res: Response) => {
 
         // console.log(req.params.id);
         const id = req.params.id as string;
-        const parsedId = getJobSchema.safeParse({id});
+        const parsedId = getJobSchema.safeParse({ id });
         if (!parsedId.success) {
-            res.status(400).json({ error : 'Invalid job ID format' });
+            res.status(400).json({ error: 'Invalid job ID format' });
             return;
         }
 
         const job = await getJob(parsedId.data.id);
         // console.log(job);
         if (!job) {
-            res.status(404).json({ error : 'Job not found' });
+            res.status(404).json({ error: 'Job not found' });
             return;
         }
         res.status(200).json({ job });
 
     } catch (error) {
         console.error('Failed to fetch job', error);
-        res.status(500).json({ error : 'Internal server error' });
+        res.status(500).json({ error: 'Internal server error' });
     }
 };
+
+export const retryJobController = async (req: Request, res: Response) => {
+
+    const id = req.params.id as string;
+    const parsedId = getJobSchema.safeParse(id);
+
+    if (!parsedId.success) {
+        res.status(400).json({ error: 'Invalid job ID format' });
+        return;
+    }
+
+    const job = await retryJob(parsedId.data.id);
+
+    if (!job) {
+        res.status(400).json({ error : 'Job not found'});
+        return;
+    }
+
+    publishJob(job?.id, job?.type);
+
+    res.status(202).json(job);
+    return;
+
+}

@@ -57,3 +57,31 @@ export const createJob = async (type: string, payload: Record<string, unknown>, 
 export const getJob = async (id: string) => {
   return prisma.job.findUnique({ where: { id },  include : {events : {orderBy : { createdAt : 'asc' }}}} );
 };
+
+export const retryJob = async (id : string) => {
+
+    const updated = await prisma.job.updateMany({
+        where : {id, status : 'FAILED'},
+        data : {status : 'PROCESSING'}
+    });
+
+    if (updated.count > 0) {
+
+        await prisma.jobEvent.create({
+            data : {
+                jobId : id,
+                fromStatus : 'FAILED',
+                toStatus : 'PROCESSING',
+                metadata : { reason : 'manual_dlq_replay' }
+            }
+        });
+    }
+
+    const job = await prisma.job.findUnique({
+        where : {
+            id : id
+        }
+    });
+
+    return job;
+}
