@@ -11,15 +11,16 @@ export async function connectProducer() : Promise<void> {
     }
 }
 
-export async function publishJob(jobId: string, type: string): Promise<void> {
+export async function publishJob(jobId: string, type: string, tenantId? : string): Promise<void> {
   await producer.send({
     topic: TOPICS.MAIN,
     messages: [
       {
         // Messages with the same key always land in the same partition (ordering guarantee)
-        key: jobId,
+        // All jobs for the same tenant hash to the same partition -> per-tenant ordering
+        key: tenantId ?? jobId,
         // Kafka transmits raw bytes—serialize payloads explicitly
-        value: JSON.stringify({ jobId, type }),
+        value: JSON.stringify({ jobId, type, tenantId }),
       },
     ],
   });
