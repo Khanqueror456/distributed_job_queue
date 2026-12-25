@@ -1,5 +1,7 @@
 import { kafka } from "./client"
 
+export const MAIN_PARTITIONS = 6;
+
 export const TOPICS = {
     MAIN : 'jobs.main',
     RETRY_5S : 'jobs.retry.5s',
@@ -27,9 +29,19 @@ export const ensureTopics = async () => {
             await admin.createTopics({
                 topics : missing.map((topic) => ({
                     topic,
-                    numPartitions : 1,
+                    numPartitions : topic === TOPICS.MAIN ? MAIN_PARTITIONS : 1,
                     replicationFactor : 1,
                 })),
+            });
+        }
+
+        // Scale existing jobs.main up to 6 partitions if it was created earlier with 1
+        const metadata = await admin.fetchTopicMetadata({ topics : [TOPICS.MAIN]});
+        const currentCount = metadata.topics[0]?.partitions.length ?? 0;
+
+        if (currentCount < MAIN_PARTITIONS) {
+            await admin.createPartitions({
+                topicPartitions : [{ topic : TOPICS.MAIN, count : MAIN_PARTITIONS }]
             });
         }
         
