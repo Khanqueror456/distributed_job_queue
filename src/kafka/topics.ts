@@ -43,6 +43,8 @@ export const ensureTopics = async () => {
             await admin.createPartitions({
                 topicPartitions : [{ topic : TOPICS.MAIN, count : MAIN_PARTITIONS }]
             });
+
+            console.log(`Scaled ${TOPICS.MAIN} from ${currentCount} -> ${MAIN_PARTITIONS} partitions`);
         }
         
     } finally {
