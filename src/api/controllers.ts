@@ -24,8 +24,8 @@ export const createJobController = async (req: Request, res: Response) => {
             throw new Error('Invalid schema for creating a job');
         }
 
-        const { type, payload } = parsedBody.data;
-        const { job, isDuplicate } = await createJob(type, payload, idempotencyKey);
+        const { type, payload, tenantId } = parsedBody.data;
+        const { job, isDuplicate } = await createJob(type, payload, idempotencyKey, tenantId);
 
         res.status(isDuplicate ? 200 : 202).json({ job });
 

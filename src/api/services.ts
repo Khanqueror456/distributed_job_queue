@@ -2,7 +2,7 @@ import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../db/prisma";
 import { publishJob } from "../kafka/producer";
 
-export const createJob = async (type: string, payload: Record<string, unknown>, idempotencyKey?: string | undefined) => {
+export const createJob = async (type: string, payload: Record<string, unknown>, idempotencyKey?: string | undefined, tenantId? : string | undefined ) => {
 
     try {
 
@@ -36,7 +36,7 @@ export const createJob = async (type: string, payload: Record<string, unknown>, 
             return job;
         });
 
-        await publishJob(newJob.id, newJob.type);
+        await publishJob(newJob.id, newJob.type, tenantId);
         return { job: newJob, isDuplicate: false };
 
     } catch (error) {

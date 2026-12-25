@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 export const createJobSchema = z.object({
     type : z.string().min(1),
-    payload : z.record(z.string(), z.unknown())
+    payload : z.record(z.string(), z.unknown()),
+    tenantId : z.string().trim().pipe(z.uuid()).optional()
 });
 
 export const getJobSchema = z.object({
