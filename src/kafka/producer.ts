@@ -11,6 +11,13 @@ export async function connectProducer() : Promise<void> {
     }
 }
 
+export async function disconnectProducer() : Promise<void> {
+  if (isConnected) {
+    await producer.disconnect();
+    isConnected = false;
+  }
+}
+
 export async function publishJob(jobId: string, type: string, tenantId? : string): Promise<void> {
   await producer.send({
     topic: TOPICS.MAIN,

@@ -4,7 +4,8 @@ import { z } from "zod";
 const schema = z.object({
     PORT : z.coerce.number().default(3000),
     DATABASE_URL : z.string().default("postgresql://postgres:postgres@localhost:5432/jobqueue?schema=public"),
-    KAFKA_BROKERS : z.string().default("localhost:9092")
+    KAFKA_BROKERS : z.string().default("localhost:9092"),
+    WORKER_CONCURRENCY : z.number().int().default(3),
 });
 
 const parsed = schema.safeParse(process.env);
