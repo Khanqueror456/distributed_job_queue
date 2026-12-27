@@ -1,7 +1,7 @@
 import { kafka } from "./client";
 import { TOPICS } from "./topics";
 
-const producer = kafka.producer();
+export const producer = kafka.producer();
 let isConnected = false;
 
 export async function connectProducer() : Promise<void> {
