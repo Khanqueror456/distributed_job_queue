@@ -26,7 +26,7 @@ export function startOutboxRelay() : NodeJS.Timeout {
                             {
                                 key : event.key,
                                 value : JSON.stringify(event.payload),
-                                headers : event.headers as Record<string, string> | undefined,
+                                headers: (event.headers as Record<string, string> | null) ?? undefined,
                             }
                         ]
                     });

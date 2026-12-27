@@ -44,8 +44,7 @@ export const createJob = async (type: string, payload: Record<string, unknown>, 
 
             return job;
         });
-
-        await publishJob(newJob.id, newJob.type, tenantId);
+        
         return { job: newJob, isDuplicate: false };
 
     } catch (error) {
