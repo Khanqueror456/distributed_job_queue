@@ -1,6 +1,7 @@
 import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../db/prisma";
 import { publishJob } from "../kafka/producer";
+import { TOPICS } from "../kafka/topics";
 
 export const createJob = async (type: string, payload: Record<string, unknown>, idempotencyKey?: string | undefined, tenantId? : string | undefined ) => {
 
@@ -31,6 +32,14 @@ export const createJob = async (type: string, payload: Record<string, unknown>, 
                     toStatus: "PENDING",
                     metadata: { workerPid: process.pid }
                 }
+            });
+
+            await tx.outboxEvent.create({
+                data : {
+                    topic : TOPICS.MAIN,
+                    key : tenantId ?? job.id,
+                    payload : { jobId : job.id, type : job.type, tenantId }
+                },
             });
 
             return job;
