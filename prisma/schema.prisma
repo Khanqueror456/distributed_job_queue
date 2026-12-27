@@ -44,3 +44,17 @@ model JobEvent {
     @@index([jobId, createdAt])
     @@map("job_events")
 }
+
+model OutboxEvent {
+    id          String    @id @default(uuid())
+    topic       String
+    key         String
+    payload     Json
+    headers     Json?
+    status      String    @default("PENDING") // PENDING | SENT
+    attempts    Int       @default(0)
+    createdAt   DateTime  @default(now())
+    publishedAt DateTime?
+
+    @@index([status, createdAt])
+}

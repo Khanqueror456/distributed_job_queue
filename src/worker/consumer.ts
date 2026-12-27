@@ -24,7 +24,7 @@ async function startWorker(): Promise<void> {
         );
     });
 
-    await consumer.subscribe({ topic: TOPICS.MAIN, fromBeginning: true });
+    await consumer.subscribe({ topic: TOPICS.MAIN, fromBeginning: false });
 
     await consumer.run({
         // Disable background timer commits-we control exact offset acknowledgement
@@ -48,7 +48,7 @@ async function startWorker(): Promise<void> {
                             return;
                         }
 
-                        let parsed : {jobId : string; type : string};
+                        let parsed : {jobId : string; type : string, tenantId : string | undefined};
 
                         try {
                             parsed = JSON.parse(message.value.toString());
@@ -62,6 +62,7 @@ async function startWorker(): Promise<void> {
                         activeJobs++;
 
                         try {
+                            console.log(`[p:${batch.partition} o:${message.offset}] Received job ${parsed.jobId} (tenant: ${parsed.tenantId}, type: ${parsed.type})`,);
                             await processJob(parsed.jobId);
                             resolveOffset(message.offset);
                         }

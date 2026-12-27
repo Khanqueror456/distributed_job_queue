@@ -5,7 +5,7 @@ const schema = z.object({
     PORT : z.coerce.number().default(3000),
     DATABASE_URL : z.string().default("postgresql://postgres:postgres@localhost:5432/jobqueue?schema=public"),
     KAFKA_BROKERS : z.string().default("localhost:9092"),
-    WORKER_CONCURRENCY : z.number().int().default(3),
+    WORKER_CONCURRENCY : z.coerce.number().int().optional(),
 });
 
 const parsed = schema.safeParse(process.env);

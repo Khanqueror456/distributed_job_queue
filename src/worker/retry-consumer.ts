@@ -26,7 +26,7 @@ export async function startRetryRelay(): Promise<void> {
 
             const retryAtHeader = message.headers?.retryAt?.toString();
             const retryAt = retryAtHeader ? Number(retryAtHeader) : Date.now();
-            const delayMs = retryAt - Date.now();
+            const delayMs = Number.isFinite(retryAt) ? Math.max(0, retryAt - Date.now()) : 0;
             const nextOffset = (BigInt(message.offset) + 1n).toString();
 
             if (delayMs > 0) {
