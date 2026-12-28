@@ -25,7 +25,6 @@ metricsServer.listen(METRICS_PORT, () => {
     console.log(`[Worker ${process.pid}] Metrics exposted on :${METRICS_PORT}/metrics`);
 });
 
-await connectProducer();
 const consumer = kafka.consumer({ groupId: 'job-workers' });
 const BATCH_CONCURRENCY = Number(env.WORKER_CONCURRENCY ?? 3);
 
@@ -47,13 +46,14 @@ async function startWorker(): Promise<void> {
 
     await consumer.run({
         // Disable background timer commits-we control exact offset acknowledgement
-        autoCommit : false,
-        eachBatchAutoResolve : false,
-        eachBatch : async ({ batch, resolveOffset, heartbeat, commitOffsetsIfNecessary, isRunning, isStale }) => {
+        autoCommit: true,
+        autoCommitThreshold: 1,
+        eachBatchAutoResolve: false,
+        eachBatch: async ({ batch, resolveOffset, heartbeat, commitOffsetsIfNecessary, isRunning, isStale }) => {
 
             const messages = [...batch.messages];
-
-            for (let i = 0; i < messages.length; i+= BATCH_CONCURRENCY) {
+            console.log(`[Batch] p:${batch.partition} size:${batch.messages.length} first:${batch.firstOffset()} last:${batch.lastOffset()}`);
+            for (let i = 0; i < messages.length; i += BATCH_CONCURRENCY) {
 
                 if (!isRunning() || isStale() || isShuttingDown) break;
 
@@ -63,18 +63,18 @@ async function startWorker(): Promise<void> {
                     chunk.map(async (message) => {
 
                         if (!message.value) {
-                            resolveOffset(message.offset);
+                            // resolveOffset(message.offset);
                             return;
                         }
 
-                        let parsed : {jobId : string; type : string, tenantId : string | undefined};
+                        let parsed: { jobId: string; type: string, tenantId: string | undefined };
 
                         try {
                             parsed = JSON.parse(message.value.toString());
                             if (!parsed.jobId) throw new Error('Missing jobId');
                         } catch (error) {
                             console.error(`Poison message at offset ${message.offset}, skipping`, error);
-                            resolveOffset(message.offset);
+                            // resolveOffset(message.offset);
                             return;
                         }
 
@@ -91,6 +91,11 @@ async function startWorker(): Promise<void> {
                         }
                     })
                 );
+
+                const lastOffset = chunk[chunk.length - 1]?.offset;
+                if (lastOffset !== undefined) {
+                    resolveOffset(lastOffset);
+                }
                 await commitOffsetsIfNecessary();
                 await heartbeat();
             }
@@ -101,14 +106,14 @@ async function startWorker(): Promise<void> {
 
 }
 
-async function shutdown(signal : string) : Promise<void> {
+async function shutdown(signal: string): Promise<void> {
 
     if (isShuttingDown) return;
     isShuttingDown = true;
     console.log(`\n[Worker ${process.pid}] Received ${signal}. Draining ${activeJobs} in-flight jobs...`);
 
     // Wait briefly for in-flight jobs in the current chunk to finish
-    while(activeJobs > 0) {
+    while (activeJobs > 0) {
         await new Promise((r) => setTimeout(r, 100));
     }
 

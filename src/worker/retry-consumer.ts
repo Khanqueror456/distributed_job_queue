@@ -10,7 +10,7 @@ export async function startRetryRelay(): Promise<void> {
     await retryConsumer.connect();
 
     for (const topic of RETRY_TOPICS) {
-        await retryConsumer.subscribe({ topic, fromBeginning: true });
+        await retryConsumer.subscribe({ topic, fromBeginning: false });
     }
 
     await retryConsumer.run({

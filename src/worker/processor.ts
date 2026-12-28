@@ -45,7 +45,7 @@ export const processJob = async (jobId: string): Promise<void> => {
       throw new Error(`Job ${jobId} disappeared after claiming`);
     }
 
-    // await new Promise((r) => setTimeout(r, 500));
+    await new Promise((r) => setTimeout(r, 500));
 
     if (job.type === 'fail-test') {
       throw new Error('Simulated handler failure');
