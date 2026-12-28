@@ -1,5 +1,5 @@
 import { prisma } from '../db/prisma.js';
-import { publishDqlJob, publishRetryJob } from '../kafka/producer.js';
+import { publishDlqJob, publishRetryJob } from '../kafka/producer.js';
 import { TOPICS } from '../kafka/topics.js';
 import { jobDurationSeconds, jobsProcessedTotal, activeJobsGauge } from '../metrics.js';
 import { computeRetryPlan } from './backoff.js';
@@ -96,12 +96,12 @@ export const processJob = async (jobId: string): Promise<void> => {
 
         const updated = await tx.job.updateMany({
           where: { id: jobId, status: 'PROCESSING' },
-          data: { status: 'RETRYING' }
+          data: { status: 'RETRYING', lastError : errorMessage }
         });
 
         if (updated.count === 1) {
 
-          tx.jobEvent.create({
+          await tx.jobEvent.create({
             data: {
               jobId,
               fromStatus: 'PROCESSING',
@@ -138,7 +138,7 @@ export const processJob = async (jobId: string): Promise<void> => {
         }
       });
 
-      await publishDqlJob({
+      await publishDlqJob({
         jobId, 
         type : job.type,
         payload : job.payload,

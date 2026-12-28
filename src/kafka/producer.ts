@@ -59,7 +59,7 @@ export async function publishRetryJob(params : {
 }
 
 
-export async function publishDqlJob(params : {
+export async function publishDlqJob(params : {
   jobId : string;
   type : string;
   payload : unknown;
