@@ -3,7 +3,7 @@ import { prisma } from "../db/prisma";
 import { publishJob } from "../kafka/producer";
 import { TOPICS } from "../kafka/topics";
 
-export const createJob = async (type: string, payload: Record<string, unknown>, idempotencyKey?: string | undefined, tenantId? : string | undefined ) => {
+export const createJob = async (type: string, payload: Record<string, unknown>, idempotencyKey?: string | undefined, tenantId?: string | undefined) => {
 
     try {
 
@@ -35,16 +35,16 @@ export const createJob = async (type: string, payload: Record<string, unknown>, 
             });
 
             await tx.outboxEvent.create({
-                data : {
-                    topic : TOPICS.MAIN,
-                    key : tenantId ?? job.id,
-                    payload : { jobId : job.id, type : job.type, tenantId }
+                data: {
+                    topic: TOPICS.MAIN,
+                    key: tenantId ?? job.id,
+                    payload: { jobId: job.id, type: job.type, tenantId }
                 },
             });
 
             return job;
         });
-        
+
         return { job: newJob, isDuplicate: false };
 
     } catch (error) {
@@ -89,16 +89,19 @@ export const retryJob = async (id: string) => {
             }
         });
 
-        const job = await tx.job.findUniqueOrThrow({where : { id }});
+        const job = await tx.job.findUniqueOrThrow({ where: { id } });
 
-        return { outcome : 'REQUED', job : job };
+        await tx.outboxEvent.create({
+            data: {
+                topic: TOPICS.MAIN,
+                key: job.tenantId ?? job.id,
+                payload: { jobId: job.id, type: job.type, tenantId : job.tenantId }
+            },
+        })
+
+        return { outcome: 'REQUED', job: job };
 
     })
-
-    if (outcome === 'REQUED') {
-
-        await publishJob(job.id, job.type);
-    }
 
     return { outcome, job };
 }
