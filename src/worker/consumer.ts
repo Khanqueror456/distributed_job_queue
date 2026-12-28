@@ -6,6 +6,25 @@ import { startRetryRelay } from "./retry-consumer";
 import { env } from "../config/env";
 import { prisma } from "../db/prisma";
 
+import http from 'http';
+import { register } from '../metrics.js';
+
+const METRICS_PORT = Number(env.WORKER_METRICS_PORT);
+
+const metricsServer = http.createServer(async (req, res) => {
+    if (req.url === '/metrics') {
+        res.setHeader('Content-Type', register.contentType);
+        res.end(await register.metrics());
+        return;
+    }
+
+    res.writeHead(404).end();
+});
+
+metricsServer.listen(METRICS_PORT, () => {
+    console.log(`[Worker ${process.pid}] Metrics exposted on :${METRICS_PORT}/metrics`);
+});
+
 await connectProducer();
 const consumer = kafka.consumer({ groupId: 'job-workers' });
 const BATCH_CONCURRENCY = Number(env.WORKER_CONCURRENCY ?? 3);
@@ -96,6 +115,7 @@ async function shutdown(signal : string) : Promise<void> {
     await consumer.disconnect();
     await disconnectProducer();
     await prisma.$disconnect();
+    metricsServer.close();
     console.log(`[Worker ${process.pid}] Clean shutdown complete.`);
     process.exit(0);
 }
