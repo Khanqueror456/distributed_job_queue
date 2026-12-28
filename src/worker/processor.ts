@@ -1,6 +1,7 @@
 import { prisma } from '../db/prisma.js';
 import { publishDqlJob, publishRetryJob } from '../kafka/producer.js';
 import { TOPICS } from '../kafka/topics.js';
+import { jobDurationSeconds, jobsProcessedTotal, activeJobsGauge } from '../metrics.js';
 import { computeRetryPlan } from './backoff.js';
 
 export const processJob = async (jobId: string): Promise<void> => {
@@ -27,14 +28,16 @@ export const processJob = async (jobId: string): Promise<void> => {
       },
     });
 
-    return true;
+    return job;
   });
 
   if (!claimed) {
     console.log(`[${jobId}] Already claimed or not PENDING, skipping`);
     return;
   }
-
+  
+  activeJobsGauge.inc();
+  const endTimer = jobDurationSeconds.startTimer({ type : claimed.type })
   // 2. Execute Work OUTSIDE any DB transaction
   try {
     const job = await prisma.job.findUnique({ where: { id: jobId } });
@@ -42,7 +45,7 @@ export const processJob = async (jobId: string): Promise<void> => {
       throw new Error(`Job ${jobId} disappeared after claiming`);
     }
 
-    await new Promise((r) => setTimeout(r, 500));
+    // await new Promise((r) => setTimeout(r, 500));
 
     if (job.type === 'fail-test') {
       throw new Error('Simulated handler failure');
@@ -75,6 +78,8 @@ export const processJob = async (jobId: string): Promise<void> => {
         });
       }
     });
+
+    jobsProcessedTotal.inc({ type : claimed.type, outcome : 'completed' });
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
 
@@ -109,6 +114,7 @@ export const processJob = async (jobId: string): Promise<void> => {
 
       // Publish after DB transaction commit
       await publishRetryJob({ topic, jobId, type: job.type, attempt: job.attempts, retryAt, error: errorMessage })
+      jobsProcessedTotal.inc({ type : job.type, outcome : 'retrying' });
     }
 
     else if (job.attempts >= job.maxAttempts) {
@@ -139,6 +145,11 @@ export const processJob = async (jobId: string): Promise<void> => {
         attempts : job.attempts,
         error : errorMessage
       });
+
+      jobsProcessedTotal.inc({ type : job.type, outcome : 'failed' });
     }
+  } finally {
+    endTimer();
+    activeJobsGauge.dec();
   }
 };

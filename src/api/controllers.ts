@@ -2,7 +2,7 @@ import { createJob, retryJob } from "./services";
 import { getJob } from "./services";
 import { Request, Response } from "express";
 import { getJobSchema, createJobSchema, idempotencyKeySchema } from "./schema";
-import { publishJob } from "../kafka/producer";
+import { jobsEnqueuedTotal } from "../metrics";
 export const createJobController = async (req: Request, res: Response) => {
 
     try {
@@ -24,6 +24,10 @@ export const createJobController = async (req: Request, res: Response) => {
 
         const { type, payload, tenantId } = parsedBody.data;
         const { job, isDuplicate } = await createJob(type, payload, idempotencyKey, tenantId);
+
+        if (!isDuplicate) {
+            jobsEnqueuedTotal.inc({ type });
+        }
 
         res.status(isDuplicate ? 200 : 202).json({ job });
 
