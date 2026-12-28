@@ -5,6 +5,7 @@ import { connectProducer } from "../kafka/producer";
 import { router } from "./routes";
 import { startOutboxRelay } from "../worker/outbox-relay";
 import { shutdown } from "../utils/shutdown";
+import { register } from "../metrics";
 
 const app = express();
 
@@ -17,6 +18,10 @@ app.get('/', (req, res) => {
 });
 
 app.use('/api/v1', router);
+app.get('/metrics', async (req, res) => {
+    res.set('Content-Type', register.contentType);
+    res.end(await register.metrics());
+});
 
 app.listen(env.PORT, () => console.log(`Server is running on PORT ${env.PORT}`));
 
